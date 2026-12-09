@@ -104,7 +104,7 @@ let DB={me:'',profiles:{},saved:[]};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.profiles)DB=Object.assign(DB,s)}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}};
 const prof=n=>DB.profiles[n]||(DB.profiles[n]={points:0,games:0,wins:0,ach:{},cases:{}});
-let PID='';try{PID=localStorage.getItem('fakker.pid')||'';if(!PID){PID=uid();localStorage.setItem('fakker.pid',PID)}}catch(e){PID=uid()}
+let PID='';try{PID=sessionStorage.getItem('fakker.pid')||'';if(!PID){PID=uid();sessionStorage.setItem('fakker.pid',PID)}}catch(e){PID=uid()}
 const COLORS=['#a8324a','#0f7d73','#7a4bb3','#c2741a','#2f6db5','#8a6d1f'];
 const BOTS=['أبو سعود','لمى','تركي','غدير','ناصر','شهد','مشاري','رهف','وليد','دانة','سلطان','جنى'];
 const ACH=[
