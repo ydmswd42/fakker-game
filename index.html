@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فكّر — لعبة تحقيق</title>
+<meta name="claude:search" content="فكّر لعبة تحقيق وغموض جماعية باللغة العربية تُلعب أونلاين من أجهزة مختلفة عبر غرف عامة وخاصة برمز، أو على جهاز واحد بالتناوب، أو فردياً مع لاعبين آليين. يحصل كل لاعب على شخصية وسر ودور، ويستكشف مخطط المكان لجمع الأدلة، ويستجوب الشخصيات، ثم يصوّت على الجاني. تشبه ألعاب جريمة القتل الغامضة وألعاب الاستنتاج الاجتماعي، بمظهر ملف قضية ومخطط طابق مضاء بمصباح.">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Reem+Kufi:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ليلي، مشوّق، مباشر — كأنك تفتح ملف قضية تحت ضوء مصباح.
+   IDEA: ملف القضية ومخطط الطابق الذي يرسمه المحقق ويضيئه بمصباحه.
+   PICTURE: مخطط طابق تفاعلي، غرفه قابلة للنقر، وعليه بقعة ضوء وعلامة مسرح الجريمة.
+   COLOUR and TYPE: عنّابي داكن مسيطر، ورق فاتح، فيروزي المصباح للتمييز؛ Reem Kufi للعناوين وIBM Plex Sans Arabic للنص.
+   LAYOUT: شريط علوي للقضية، المخطط يمين والملفات يسار، وتتكدس تحت 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3efe9,#140f0e);--ink:light-dark(#21181a,#efe6e2);--mut:light-dark(#6d6064,#a99a9c);
+--card:light-dark(#fffdfa,#211918);--line:light-dark(#e2d8cf,#3a2e2d);
+--ox:light-dark(#5a1722,#3b0e16);--oxi:#f6ecea;--acc:light-dark(#0f7d73,#5fd6c6);--acc2:light-dark(#d9f2ee,#123532);
+--bad:light-dark(#b42318,#ff8a7a);--good:light-dark(#11734b,#6fe0a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Reem Kufi","IBM Plex Sans Arabic",sans-serif;line-height:1.15;margin:0 0 .4em;text-wrap:balance}
+h1{font-size:clamp(52px,9vw,96px)}h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:20px}
+.band{padding:clamp(22px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{font:inherit;font-weight:500;min-height:44px;padding:8px 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--acc)}.btn:focus-visible,input:focus-visible,select:focus-visible,.room:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#062a26)}
+.btn.ghost{background:transparent}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{min-height:34px;padding:4px 12px;font-size:14px}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.fld{display:grid;gap:6px;margin:18px 0;max-width:420px}.fld span{font-size:14px;color:var(--mut)}
+.hero{background:var(--ox);color:var(--oxi);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero .fld span{color:#d9c4c4}.hero input{background:#2a0a10;border-color:#7a3340;color:#fff}
+.hero .btn{background:transparent;color:#fff;border-color:#8a4450}.hero .btn.pri{background:#5fd6c6;border-color:#5fd6c6;color:#062a26}
+.lead{font-size:18px;max-width:34em;color:#ead9d9}
+.hero-pic svg{width:100%;height:auto;display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.mut{color:var(--mut)}.small{font-size:14px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:0;margin:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.steps li::before{content:counter(s);display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc2);color:var(--acc);font-weight:700;margin-inline-end:8px}
+.ach{display:flex;gap:10px;align-items:center;opacity:.45}.ach.on{opacity:1}
+.medal{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-weight:700}
+.ach.on .medal{background:var(--acc);color:light-dark(#fff,#062a26)}
+.stat{font-family:"Reem Kufi";font-size:34px;line-height:1}
+.room{cursor:pointer}.roomrow{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.tag{display:inline-block;font-size:13px;padding:2px 9px;border-radius:99px;background:var(--acc2);color:var(--acc);white-space:nowrap}
+.tag.bad{background:light-dark(#fde8e5,#3d1612);color:var(--bad)}.tag.good{background:light-dark(#e1f5ea,#10301f);color:var(--good)}
+.seat{display:flex;gap:10px;align-items:center;padding:10px;border:1px dashed var(--line);border-radius:12px;min-height:58px}
+.av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-family:"Reem Kufi"}
+.topbar{background:var(--ox);color:var(--oxi);padding:12px max(5vw,16px);display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between}
+.topbar b{font-family:"Reem Kufi";font-size:20px}.topbar .btn{background:#5fd6c6;color:#062a26;border-color:#5fd6c6}
+.pill{background:rgba(255,255,255,.12);padding:3px 11px;border-radius:99px;font-size:14px;white-space:nowrap}
+.pill.live{background:#5fd6c6;color:#062a26}
+.game{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;max-width:1240px;margin:0 auto;padding:18px max(3vw,12px)}
+.mapbox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.mapbox svg{width:100%;height:auto;display:block}
+.rm rect{transition:fill .2s}.on-turn .rm{cursor:pointer}.on-turn .rm:hover rect.fl,.on-turn .rm:focus rect.fl{fill:var(--acc2)}.rm:focus{outline:none}
+.log{margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--acc2);min-height:56px}
+.log b{color:var(--acc)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;color:var(--mut);cursor:pointer;white-space:nowrap;min-height:44px}
+.tabs button.on{color:var(--ink);border-color:var(--acc);font-weight:700}
+.pane{padding:12px 2px;max-height:560px;overflow-y:auto}
+.it{padding:10px 0;border-bottom:1px solid var(--line)}.it:last-child{border:0}
+.ch{display:flex;gap:10px;align-items:flex-start}
+.feed .it b{color:var(--acc)}
+.sheet{border:2px solid var(--ox);border-radius:16px;padding:20px;background:var(--card);max-width:620px;margin:0 auto}
+.stamp{display:inline-block;border:2.5px solid var(--bad);color:var(--bad);font-family:"Reem Kufi";padding:2px 12px;border-radius:6px;transform:rotate(-4deg);font-size:18px}
+.stamp.ok{border-color:var(--acc);color:var(--acc)}
+.ov{position:fixed;inset:0;background:rgba(10,4,6,.72);display:grid;place-items:center;padding:16px;z-index:9}
+.dlg{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;width:min(560px,100%);max-height:88vh;overflow-y:auto}
+.pass{background:var(--ox);color:var(--oxi);text-align:center}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pick button{font:inherit;text-align:start;display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:58px}
+.pick button.on{border-color:var(--acc);background:var(--acc2)}
+.code{font-family:"Reem Kufi";font-size:44px;letter-spacing:.12em;direction:ltr;display:inline-block}
+table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:start}td.n{text-align:end;white-space:nowrap}
+@media(max-width:900px){.game{grid-template-columns:minmax(0,1fr)}.hero{grid-template-columns:minmax(0,1fr)}.pane{max-height:none}}
+@media(prefers-reduced-motion:no-preference){.torch{animation:sweep 9s ease-in-out infinite alternate}@keyframes sweep{from{transform:translate(-60px,10px)}to{transform:translate(90px,-20px)}}}
+</style>
+</head>
+<body>
+<main id="app"><section class="band"><h2>فكّر</h2><p>جارٍ تحميل اللعبة…</p></section></main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* عشوائية قابلة للتكرار: كل الأجهزة تولّد القضية نفسها من البذرة نفسها */
+let R_=Math.random;const rf=()=>R_();
+const mulberry=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const rnd=a=>a[Math.floor(rf()*a.length)];
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rf()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const uid=()=>Math.random().toString(36).slice(2,10);
+const app=$('#app');
+const KEY='fakker.v1';
+let DB={me:'',profiles:{},saved:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.profiles)DB=Object.assign(DB,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}};
+const prof=n=>DB.profiles[n]||(DB.profiles[n]={points:0,games:0,wins:0,ach:{},cases:{}});
+let PID='';try{PID=localStorage.getItem('fakker.pid')||'';if(!PID){PID=uid();localStorage.setItem('fakker.pid',PID)}}catch(e){PID=uid()}
+const COLORS=['#a8324a','#0f7d73','#7a4bb3','#c2741a','#2f6db5','#8a6d1f'];
+const BOTS=['أبو سعود','لمى','تركي','غدير','ناصر','شهد','مشاري','رهف','وليد','دانة','سلطان','جنى'];
+const ACH=[
+ {id:'first',t:'القضية الأولى',d:'أكمل أول قضية'},
+ {id:'eagle',t:'عين الصقر',d:'صوّت على الجاني الحقيقي'},
+ {id:'triple',t:'المحقق الخارق',d:'افز في ثلاث قضايا'},
+ {id:'wolf',t:'الذئب بين الضيوف',d:'أفلت من العقاب وأنت الجاني'},
+ {id:'fake',t:'كاشف الزيف',d:'اكتشف دليلاً مضللاً بالتحقق'},
+ {id:'coll',t:'جامع الأدلة',d:'اعثر على 4 أدلة في قضية واحدة'},
+ {id:'liar',t:'الكذبة المكشوفة',d:'اعرف ادعاء الجاني ودليل الغرفة الفارغة معاً'},
+ {id:'all',t:'سيّد الألغاز',d:'العب القضايا الثلاث'}];
+const ROLES={
+ culprit:{t:'الجاني',d:'أنت من ارتكب الجريمة. لا يعرف أحد ذلك غيرك. ضلّل الآخرين حتى لا يصوّتوا عليك.',ab:'ازرع دليلاً مضللاً'},
+ detective:{t:'المحقق',d:'خبرتك تكشف التزوير. يمكنك التحقق مرة واحدة إن كان دليل ما حقيقياً أم مضللاً.',ab:'تحقّق من دليل'},
+ witness:{t:'الشاهد',d:'رأيت شيئاً ليلة الحادثة: تبدأ ومعك دليل حقيقي في دفترك.',ab:''},
+ journalist:{t:'الصحفي',d:'مصادرك واسعة: يمكنك مرة واحدة معرفة رائحة أي شخصية بيقين.',ab:'اكشف رائحة شخصية'},
+ guest:{t:'الضيف الفضولي',d:'لا قدرة خاصة، لكن لديك 3 إجراءات في كل جولة بدل إجراءين.',ab:''}};
+const SECRETS=['كنت أبحث عن رسالة قديمة كتبتها ولا أريد أن يقرأها أحد.','استلفت مالاً من صاحب الدعوة ولم أردّه بعد.','خرجت خلسة لأجري مكالمة مع منافس في العمل.','كسرت تحفة ثمينة وأخفيت قطعها في درج.','أنا هنا بهوية مختلفة لأكتب تحقيقاً صحفياً سرياً.','كنت أتنصّت على حديث خاص من خلف الباب.','تشاجرت مع صاحب الدعوة قبل الحادثة بساعة.','أخفيت دعوة ضيف آخر حتى لا يحضر.'];
+const CASES=[
+ {t:'سرقة عقد اللؤلؤ',place:'قصر آل منصور',object:'عقد اللؤلؤ الأثري',spot:'مقبض الخزنة',logger:'سجل الإنذار',
+  intro:'في ليلة حفل الذكرى اختفى عقد اللؤلؤ الأثري من خزنة المكتب بين التاسعة والعاشرة. أُغلقت البوابات، وكل من في القصر مشتبه به.',
+  locs:['المكتب','المطبخ','الحديقة','المكتبة','القبو'],scents:['العود','الياسمين','المسك'],shoes:['حذاء جلدي','حذاء رياضي','كعب عالٍ'],
+  chars:[['سلمى','ابنة صاحب القصر'],['فهد','الطاهي'],['نورة','مديرة المنزل'],['خالد','رجل أعمال ضيف'],['ريم','مصوّرة الحفل'],['ماجد','سائق العائلة']],
+  flavor:['كوب شاي بارد نصف ممتلئ، يبدو أن أحدهم غادر على عجل.','ساعة حائط متوقفة عند التاسعة وأربعين دقيقة.','صورة عائلية مقلوبة على الرف، لا علاقة واضحة لها بالسرقة.']},
+ {t:'اختفاء المخطوطة',place:'قطار الليل',object:'المخطوطة النادرة',spot:'صندوق المخطوطة',logger:'كاميرا الممر',
+  intro:'في منتصف رحلة قطار الليل، فُتح صندوق المخطوطة النادرة ووُجد فارغاً. القطار لم يتوقف، فالفاعل ما زال بين الركاب.',
+  locs:['المقصورة الملكية','عربة الطعام','عربة الأمتعة','الممر','غرفة السائق'],scents:['القهوة','البخور','الورد'],shoes:['حذاء جلدي','حذاء رياضي','نعال قماشية'],
+  chars:[['د. هالة','باحثة آثار'],['يوسف','نادل القطار'],['عبير','كاتبة روايات'],['سامي','جامع تحف'],['لينا','طالبة جامعية'],['بدر','مفتش التذاكر']],
+  flavor:['تذكرة ممزقة لمحطة سابقة.','قلم حبر جاف بلا غطاء تحت أحد المقاعد.','رواية مفتوحة على صفحة عن سرقة شهيرة، مصادفة غريبة لا أكثر.']},
+ {t:'تخريب التجربة',place:'مختبر الواحة',object:'عينات التجربة',spot:'ثلاجة العينات',logger:'سجل بطاقات الدخول',
+  intro:'صباح يوم العرض الكبير وُجدت ثلاجة العينات مفتوحة والتجربة تالفة بالكامل. حدث ذلك ليلاً، ولم يغادر أحد من الفريق المبنى.',
+  locs:['المختبر الرئيسي','الكافتيريا','غرفة الخوادم','المستودع','السطح'],scents:['المعقّم','القهوة','زيت الآلات'],shoes:['حذاء أمان','حذاء رياضي','حذاء جلدي'],
+  chars:[['د. طارق','رئيس الفريق'],['منى','مهندسة'],['عمر','متدرب'],['جود','محاسبة'],['نايف','حارس الأمن'],['هند','باحثة زائرة']],
+  flavor:['ورقة ملاحظات عليها معادلات غير مكتملة.','مقبس كهرباء محترق قديم، يبدو تلفه منذ أسابيع.','علبة وجبة سريعة فارغة عليها تاريخ الأمس.']}];
+const ROOMS=[[20,20,220,160],[240,20,180,160],[420,20,160,340],[20,180,140,180],[160,180,260,180]];
+
+function planSVG(def,o){
+ o=o||{};
+ const rooms=ROOMS.map((r,i)=>{
+  const [x,y,w,h]=r;const left=o.game?G.clues.filter(c=>c.loc===i&&!c.found).length:0;
+  const dots=o.game?Array.from({length:left},(_,k)=>`<circle cx="${x+20+k*16}" cy="${y+h-18}" r="5" fill="var(--acc)"/>`).join(''):'';
+  return `<g class="rm" ${o.game?`tabindex="0" role="button" aria-label="استكشف ${esc(def.locs[i])}" data-li="${i}"`:''}>
+   <rect class="fl" x="${x}" y="${y}" width="${w}" height="${h}" fill="${o.hero?'#3d0f17':'var(--card)'}" stroke="${o.hero?'#c99aa2':'var(--ink)'}" stroke-width="4"/>
+   <text x="${x+w/2}" y="${y+h/2}" text-anchor="middle" font-size="17" font-family="Reem Kufi" fill="${o.hero?'#f2dede':'var(--ink)'}">${esc(def.locs[i])}</text>
+   ${i===0?`<g stroke="${o.hero?'#ff8a7a':'var(--bad)'}" stroke-width="5" stroke-linecap="round"><path d="M${x+28} ${y+24}l22 22M${x+50} ${y+24}l-22 22"/></g>`:''}${dots}</g>`}).join('');
+ const doors='<g stroke="'+(o.hero?'#3d0f17':'var(--card)')+'" stroke-width="7"><path d="M120 180h36M330 180h40M420 90v40M420 260v40M160 260v40"/></g>';
+ const torch=o.hero?`<defs><radialGradient id="tg"><stop offset="0" stop-color="#fff6c8" stop-opacity=".55"/><stop offset=".6" stop-color="#5fd6c6" stop-opacity=".12"/><stop offset="1" stop-color="#5fd6c6" stop-opacity="0"/></radialGradient></defs><ellipse class="torch" cx="250" cy="170" rx="170" ry="130" fill="url(#tg)"/>`:'';
+ return `<svg viewBox="0 0 600 380" role="img" aria-label="مخطط ${esc(def.place)}">${rooms}${doors}${torch}</svg>`;
+}
+
+/* ================= محرك اللعبة =================
+   الحالة كلها = بذرة + قائمة إجراءات كل لاعب. كل جهاز يعيد تشغيلها فيصل للحالة نفسها. */
+let G=null,LAST=-1;
+function newGame(cfg){
+ R_=mulberry(cfg.seed);
+ const ci=cfg.cs>=0?cfg.cs:Math.floor(rf()*3);
+ const def=CASES[ci];
+ const taken=cfg.seats.map(s=>s.name);
+ const botNames=shuf(BOTS.filter(b=>!taken.includes(b)));
+ const names=cfg.seats.map(s=>({name:s.name,pid:s.pid,human:true}));
+ let bi=0;while(names.length<cfg.size)names.push({name:botNames.shift()||('آلي '+bi),pid:'bot'+(bi++),human:false});
+ const n=names.length;
+ const roles=shuf(['culprit','detective','witness','journalist','guest','guest'].slice(0,n));
+ const pcs=shuf(def.chars.map((_,i)=>i)).slice(0,n);
+ const players=names.map((x,i)=>({...x,idx:i,ci:i,role:roles[i],clues:[],facts:[],acts:0,used:false,verified:{},vote:-1,score:0,fakeCaught:false,last:null}));
+ const cul=players.find(p=>p.role==='culprit').ci;
+ let chars,empty;
+ for(let t=0;t<500;t++){
+  empty=1+Math.floor(rf()*4);
+  chars=pcs.map((k,i)=>({n:def.chars[k][0],r:def.chars[k][1],scent:rnd(def.scents),shoe:rnd(def.shoes),color:COLORS[i%6],culprit:i===cul}));
+  const C=chars[cul];const inn=chars.filter(c=>!c.culprit);
+  if(inn.some(c=>c.scent===C.scent)&&inn.some(c=>c.shoe===C.shoe)&&!inn.some(c=>c.scent===C.scent&&c.shoe===C.shoe)&&inn.some(c=>c.scent!==C.scent))break;
+ }
+ const secs=shuf(SECRETS);
+ chars.forEach((c,i)=>{
+  if(c.culprit){c.loc=0;c.claim=empty;c.secret='«بصراحة؟ كنت أتجنّب الجميع لأنني متعب من الرحلة، لا أكثر.»';c.real=`أنت من أخذ ${def.object}. كنت في ${def.locs[0]} وقت الحادثة.`}
+  else{c.loc=rnd([0,1,2,3,4].filter(l=>l!==empty));c.claim=c.loc;c.secret='«'+secs[i]+'»'}
+ });
+ const C=chars[cul];
+ const fakeTarget=rnd(chars.filter(c=>!c.culprit&&c.scent!==C.scent));
+ const noteTarget=rnd(chars.map((c,i)=>i).filter(i=>i!==cul));
+ const L=def.locs;
+ const raw=[
+  {loc:0,dim:'scent',v:C.scent,fake:false,text:`رائحة ${C.scent} عالقة على ${def.spot}.`},
+  {loc:rnd([1,2,3,4]),dim:'shoe',v:C.shoe,fake:false,text:`أثر ${C.shoe} حديث يتجه نحو ${def.spot}.`},
+  {loc:rnd([0,1,2,3,4].filter(l=>l!==empty)),dim:'empty',v:empty,fake:false,text:`${def.logger}: لم يدخل أحد إلى ${L[empty]} طوال وقت الحادثة.`},
+  {loc:rnd([1,2,3,4]),dim:'scent',v:fakeTarget.scent,fake:true,text:`منديل معطّر بـ${fakeTarget.scent} مطويّ بعناية في منتصف الطاولة، كأنه وُضع ليُرى.`},
+  {loc:rnd([1,2,3,4]),dim:'note',v:noteTarget,fake:true,text:`ورقة بلا توقيع مكتوبة بخط مرتّب: «${chars[noteTarget].n} هو من فعلها».`},
+  ...def.flavor.map(f=>({loc:Math.floor(rf()*5),dim:'flavor',fake:false,text:f}))];
+ for(let l=0;l<5;l++)if(!raw.some(c=>c.loc===l))raw[5+l%3].loc=l;
+ const clues=shuf(raw).map((c,i)=>({...c,id:i,found:false,by:-1}));
+ G={def,ci,chars,players,clues,board:[],round:1,max:3,turn:0,empty,phase:'play',waiting:null,res:null,seed:cfg.seed};
+ const w=players.find(p=>p.role==='witness');
+ if(w){const k=clues.find(c=>c.dim==='shoe');k.found=true;k.by=w.idx;w.clues.push(k.id)}
+}
+const post=(p,text,data)=>G.board.push({who:p.name,ch:G.chars[p.ci].n,text,data,r:G.round});
+const isShared=id=>G.board.some(b=>b.data&&b.data.type==='clue'&&b.data.id===id);
+function explore(p,li){
+ const k=G.clues.find(c=>c.loc===li&&!c.found);
+ p.acts--;
+ if(!k)return null;
+ k.found=true;k.by=p.idx;p.clues.push(k.id);p.score+=10;return k;
+}
+function answer(ci,q){
+ const c=G.chars[ci],L=G.def.locs;
+ if(q==='where')return{text:`${c.n}: «كنت في ${L[c.claim]} وقت الحادثة.»`,data:{type:'claim',ci,v:c.claim}};
+ if(q==='secret')return{text:`${c.n} يعترف: ${c.secret}`,data:{type:'secret',ci}};
+ const others=G.chars.map((x,i)=>i).filter(i=>i!==ci);
+ if(c.culprit){
+  const pool=others.filter(i=>G.chars[i].scent!==c.scent);const j=pool.length?rnd(pool):rnd(others);
+  return{text:`${c.n}: «لاحظتُ رائحة ${c.scent} على ${G.chars[j].n}.»`,data:{type:'scent',ci:j,v:c.scent,src:ci}};
+ }
+ const j=rnd(others);
+ return{text:`${c.n}: «لاحظتُ رائحة ${G.chars[j].scent} على ${G.chars[j].n}.»`,data:{type:'scent',ci:j,v:G.chars[j].scent,src:ci}};
+}
+function plant(p,ti,li){
+ const v=G.chars[ti].scent;
+ G.clues.push({id:G.clues.length,loc:li,dim:'scent',v,fake:true,planted:true,found:false,by:-1,text:`قطعة قماش تفوح منها رائحة ${v} عالقة بإطار الباب، كأن أحدهم تعمّد تركها.`});
+ p.used=true;
+}
+function suspicion(p){
+ const known=new Set([...p.clues,...G.board.filter(b=>b.data&&b.data.type==='clue').map(b=>b.data.id)]);
+ const fake=new Set(G.board.filter(b=>b.data&&b.data.type==='verify'&&!b.data.ok).map(b=>b.data.id));
+ Object.keys(p.verified).forEach(id=>{if(!p.verified[id])fake.add(+id)});
+ const s=G.chars.map(()=>rf()*0.9);
+ known.forEach(id=>{const k=G.clues[id];if(fake.has(id)||k.dim==='flavor')return;
+  G.chars.forEach((c,i)=>{if(k.dim==='scent'&&c.scent===k.v)s[i]+=1.2;if(k.dim==='shoe'&&c.shoe===k.v)s[i]+=1;if(k.dim==='empty'&&c.claim===k.v)s[i]+=2.6;if(k.dim==='note'&&k.v===i)s[i]+=.7})});
+ s[p.ci]=-99;
+ if(p.role==='culprit')G.chars.forEach((c,i)=>{if(c.culprit)s[i]=-99});
+ return s;
+}
+const argmax=s=>s.indexOf(Math.max(...s));
+function botTurn(p){
+ const L=G.def.locs,me=G.chars[p.ci];
+ if(p.role==='culprit'&&!p.used){const pool=G.chars.map((c,i)=>i).filter(i=>!G.chars[i].culprit&&G.chars[i].scent!==me.scent);if(pool.length)plant(p,rnd(pool),1+Math.floor(rf()*4))}
+ if(p.role==='journalist'&&!p.used){const j=rnd(G.chars.map((c,i)=>i).filter(i=>i!==p.ci));p.used=true;p.acts--;post(p,`مصادري تؤكد: رائحة ${G.chars[j].n} هي ${G.chars[j].scent}.`,{type:'scent',ci:j,v:G.chars[j].scent,src:p.ci})}
+ if(p.role==='detective'&&!p.used&&G.round>=2){const cand=G.board.filter(b=>b.data&&b.data.type==='clue'&&G.clues[b.data.id].dim!=='flavor');if(cand.length){const id=rnd(cand).data.id,ok=!G.clues[id].fake;p.used=true;p.acts--;p.verified[id]=ok;if(!ok){p.score+=20;p.fakeCaught=true}post(p,`تحقّقت من الدليل «${G.clues[id].text}» — النتيجة: ${ok?'حقيقي':'مضلل ومزروع!'}`,{type:'verify',id,ok})}}
+ while(p.acts>0){
+  const open=[0,1,2,3,4].filter(l=>G.clues.some(c=>c.loc===l&&!c.found));
+  if(rf()<.35||!open.length){
+   const j=rnd(G.chars.map((c,i)=>i).filter(i=>i!==p.ci));const a=answer(j,'where');p.acts--;
+   post(p,`سألتُ ${G.chars[j].n} أين كان، فقال: ${L[G.chars[j].claim]}.`,a.data);
+  }else{
+   const li=rnd(open),k=explore(p,li);
+   if(k&&!(p.role==='culprit'&&!k.fake&&k.dim!=='flavor'))post(p,`وجدتُ في ${L[li]}: ${k.text}`,{type:'clue',id:k.id});
+  }
+ }
+}
+function roundTalk(){
+ G.players.filter(p=>!p.human).forEach(p=>{
+  if(rf()<.75){const t=argmax(suspicion(p));post(p,rnd([`حتى الآن أشكّ في ${G.chars[t].n}.`,`الأدلة التي أعرفها تشير إلى ${G.chars[t].n}.`,`راقبوا ${G.chars[t].n}، قصته لا تقنعني.`]),{type:'talk'})}
+ });
+}
+function ability(p,x,y){
+ const L=G.def.locs,n=G.chars.length;
+ if(p.role==='detective'){const k=G.clues[x];if(!k||k.dim==='flavor'||!(p.clues.includes(x)||isShared(x)))return;const ok=!k.fake;p.verified[x]=ok;p.used=true;p.acts--;if(!ok){p.fakeCaught=true;p.score+=20}if(!p.clues.includes(x))p.clues.push(x);p.last={h:'نتيجة التحقق',t:`«${k.text}» — ${ok?'دليل حقيقي.':'دليل مضلل ومزروع!'}`}}
+ else if(p.role==='journalist'){if(x<0||x>=n||x===p.ci)return;const c=G.chars[x];const f={text:`مصادرك تؤكد: رائحة ${c.n} هي ${c.scent}.`,data:{type:'scent',ci:x,v:c.scent,src:p.ci}};p.facts.push(f);p.used=true;p.acts--;p.last={h:'معلومة مؤكدة',t:f.text}}
+ else if(p.role==='culprit'){if(x<0||x>=n||x===p.ci||y<0||y>4)return;plant(p,x,y);p.acts--;p.last={h:'تم',t:`زرعت دليلاً برائحة ${G.chars[x].scent} في ${L[y]}.`+(G.chars[x].scent===G.chars[p.ci].scent?' لكن انتبه: إنها رائحتك أنت أيضاً!':'')}}
+}
+function apply(p,a){
+ if(!Array.isArray(a))return;
+ const t=a[0],x=Number.isInteger(a[2])?a[2]:-1,y=Number.isInteger(a[3])?a[3]:-1,L=G.def.locs,n=G.chars.length;
+ if(t==='e'&&p.acts>0&&x>=0&&x<5){const k=explore(p,x);p.last=k?{h:L[x],t:k.text,tip:1}:{h:L[x],t:'فتّشت المكان جيداً ولم تجد شيئاً جديداً.'}}
+ else if(t==='a'&&p.acts>0&&x>=0&&x<n&&x!==p.ci&&['where','saw','secret'].includes(a[3])){const an=answer(x,a[3]);p.facts.push(an);p.acts--;p.last={h:'إفادة',t:an.text}}
+ else if(t==='s'&&p.clues.includes(x)&&!isShared(x)){const k=G.clues[x];post(p,`وجدتُ في ${L[k.loc]}: ${k.text}`,{type:'clue',id:x})}
+ else if(t==='f'&&p.facts[x]&&!p.facts[x].shared){p.facts[x].shared=true;post(p,p.facts[x].text,p.facts[x].data)}
+ else if(t==='b'&&p.acts>0&&!p.used)ability(p,x,y);
+}
+function sim(cfg,logs,skips){
+ newGame(cfg);
+ const lg=pid=>Array.isArray(logs[pid])?logs[pid]:[];
+ for(let r=1;r<=G.max;r++){
+  G.round=r;
+  for(const p of G.players){
+   G.turn=p.idx;p.acts=p.role==='guest'?3:2;
+   if(!p.human||skips.has(p.pid+':'+r)){botTurn(p);continue}
+   let ended=false;
+   for(const a of lg(p.pid)){if(!Array.isArray(a)||a[1]!==r)continue;if(a[0]==='x'){ended=true;break}apply(p,a)}
+   if(!ended){G.waiting=p;G.phase='play';return G}
+  }
+  roundTalk();
+ }
+ G.phase='vote';G.waiting=null;
+ const n=G.chars.length;
+ G.players.forEach(p=>{
+  if(!p.human||skips.has(p.pid+':v')){p.vote=argmax(suspicion(p));return}
+  const v=lg(p.pid).find(a=>Array.isArray(a)&&a[0]==='v');
+  p.vote=v&&Number.isInteger(v[2])&&v[2]>=0&&v[2]<n&&v[2]!==p.ci?v[2]:-1;
+ });
+ if(G.players.some(p=>p.vote<0))return G;
+ const tally=Array(n).fill(0);G.players.forEach(p=>tally[p.vote]++);
+ const cul=G.chars.findIndex(c=>c.culprit),mx=Math.max(...tally);
+ const caught=tally[cul]===mx&&tally.filter(v=>v===mx).length===1;
+ G.players.forEach(p=>{
+  if(p.role==='culprit'){p.win=!caught;if(!caught)p.score+=200}
+  else{p.win=p.vote===cul&&caught;if(p.vote===cul)p.score+=100;if(caught)p.score+=50}
+ });
+ G.res={tally,caught,cul};G.phase='done';
+ return G;
+}
+const humans=()=>G.players.filter(p=>p.human);
+function pickCase(cs){if(cs<0){cs=Math.floor(Math.random()*3);if(cs===LAST)cs=(cs+1)%3}LAST=cs;return cs}
+const newSeed=()=>Math.floor(Math.random()*2147483647);
+
+/* ================= أدوات العرض ================= */
+let VIEW=null,SCREEN='';
+function render(fn){
+ const a=document.activeElement,typing=a&&a.id==='msg',val=$('#msg')?$('#msg').value:'',sel=typing?a.selectionStart:0;
+ const pane=$('#pane'),ps=pane?pane.scrollTop:0,ws=window.scrollY;
+ fn();
+ const m=$('#msg');if(m){m.value=val;if(typing){m.focus();try{m.setSelectionRange(sel,sel)}catch(e){}}}
+ const p2=$('#pane');if(p2)p2.scrollTop=ps;window.scrollTo(0,ws);
+}
+function passTo(p,cb,why){
+ if(humans().length<2||VIEW&&VIEW.online)return cb();
+ SCREEN='pass';
+ app.innerHTML=`<section class="band pass" style="min-height:80vh;display:grid;place-items:center"><div><p class="lead">${why||'الدور التالي'}</p><h2 style="font-size:44px">سلّم الجهاز إلى ${esc(p.name)}</h2><p style="color:#ead9d9">لا تدع غيرك يرى شاشتك.</p><button class="btn pri" id="ok" style="background:#5fd6c6;color:#062a26;border-color:#5fd6c6">أنا ${esc(p.name)}، أكمل</button></div></section>`;
+ $('#ok').onclick=cb;
+}
+function sheetHTML(p){
+ const c=G.chars[p.ci],R=ROLES[p.role],L=G.def.locs;
+ return `<div class="sheet"><div class="ch"><div class="av" style="background:${c.color};width:56px;height:56px;font-size:22px">${esc(c.n[0])}</div><div><h2 style="margin:0">${esc(c.n)}</h2><div class="mut">${esc(c.r)}</div></div></div>
+ <p><span class="stamp ${p.role==='culprit'?'':'ok'}">${R.t}</span></p><p>${R.d}</p>
+ <table><tr><td class="mut">رائحتك</td><td>${esc(c.scent)}</td></tr><tr><td class="mut">حذاؤك</td><td>${esc(c.shoe)}</td></tr>
+ ${c.culprit?`<tr><td class="mut">الحقيقة</td><td>${esc(c.real)}</td></tr><tr><td class="mut">قصتك المختلقة</td><td>إن سُئلت أين كنت ستقول: ${esc(L[c.claim])}. انتبه، فقد يكشف دليلٌ أن تلك الغرفة كانت فارغة.</td></tr>`:`<tr><td class="mut">مكانك وقت الحادثة</td><td>${esc(L[c.loc])}</td></tr>`}
+ <tr><td class="mut">سرّك</td><td>${esc(c.secret)}</td></tr></table></div>`;
+}
+function sheetScreen(p,cb,withIntro){
+ SCREEN='sheet';
+ app.innerHTML=`<section class="topbar"><b>${esc(G.def.t)}</b><span class="pill">بطاقتك السرية</span></section><section class="band">
+ ${withIntro?`<div class="wrap" style="max-width:620px;margin-bottom:18px"><h2>${G.def.t} · ${G.def.place}</h2><p>${G.def.intro}</p></div>`:''}${sheetHTML(p)}<div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" id="ok">${withIntro?'ادخل التحقيق':'حفظت معلوماتي'}</button></div></section>`;
+ $('#ok').onclick=cb;
+}
+function introScreen(cb){
+ SCREEN='intro';const d=G.def;
+ app.innerHTML=`<section class="band hero"><div><h2 style="font-size:clamp(34px,5vw,52px)">${d.t}</h2><p class="lead">${d.intro}</p>
+ <p style="color:#ead9d9">المشتبه بهم: ${G.chars.map(c=>esc(c.n)).join('، ')}. في كل جولة لكل لاعب إجراءان: استكشاف غرفة أو استجواب شخصية.</p>
+ <button class="btn pri" id="ok">ابدأ التحقيق</button></div><div class="hero-pic">${planSVG(d,{hero:1})}</div></section>`;
+ $('#ok').onclick=cb;
+}
+function feedHTML(lim){
+ const b=lim?G.board.slice(-lim):G.board;
+ return b.length?b.slice().reverse().map(m=>`<div class="it"><b>${esc(m.who)}</b> <span class="small mut">(${esc(m.ch)} · ج${m.r})</span><div>${esc(m.text)}</div></div>`).join(''):'<p class="mut">لا شيء بعد.</p>';
+}
+function chatHTML(){
+ const c=VIEW&&VIEW.chatList?VIEW.chatList():[];
+ return c.length?c.slice(-30).reverse().map(m=>`<div class="it"><b>${esc(m.who)}</b><div>${esc(m.m)}</div></div>`).join(''):'<p class="mut small">لا رسائل بعد. اكتب أول رأي!</p>';
+}
+function knowledge(p){
+ const K=G.chars.map(()=>({scent:[],claim:null,secret:null}));
+ const add=(d,src)=>{if(!d)return;if(d.type==='scent')K[d.ci].scent.push({v:d.v,src:G.chars[d.src].n+(src?' عبر '+src:'')});if(d.type==='claim')K[d.ci].claim=d.v;if(d.type==='secret')K[d.ci].secret=G.chars[d.ci].secret};
+ p.facts.forEach(f=>add(f.data));
+ G.board.forEach(b=>add(b.data,b.who));
+ return K;
+}
+function draw(){
+ SCREEN='game';
+ const p=VIEW.me,can=VIEW.can,d=G.def,L=d.locs,w=G.waiting;
+ const tabs=[['chars','الشخصيات'],['notes','دفتري'],['feed','النقاش ('+(G.board.length+(VIEW.chatList?VIEW.chatList().length:0))+')'],['card','بطاقتي']];
+ VIEW.tab=VIEW.tab||'chars';
+ const absent=VIEW.online&&w&&VIEW.canSkip&&VIEW.canSkip(w);
+ const log=can?(p.last?`<b>${esc(p.last.h)}:</b> ${esc(p.last.t)}${p.last.tip?'<br><span class="small">أُضيف إلى دفترك. يمكنك مشاركته مع المجموعة من «دفتري».</span>':''}`:`الجولة ${G.round}: انقر غرفة في المخطط لتستكشفها، أو استجوب شخصية.`)+(p.acts?'':'<br><b>انتهت إجراءاتك.</b> اضغط «إنهاء الدور».')
+  :`<b>${esc(w.name)}</b> يحقق الآن (${esc(G.chars[w.ci].n)})… تابع لوحة النقاش وتحدث مع الآخرين.${absent?`<div style="margin-top:8px"><button class="btn sm" id="skip">${esc(absent)}</button></div>`:''}`;
+ app.innerHTML=`<section class="topbar"><b>${d.t}</b>${VIEW.online?'<span class="pill live">أونلاين</span>':''}<span class="pill">الجولة ${G.round}/${G.max}</span><span class="pill">${can?'دورك · '+esc(G.chars[p.ci].n):'دور '+esc(w.name)}</span>${can?`<span class="pill">إجراءات متبقية: ${p.acts}</span><button class="btn sm" id="end">إنهاء الدور</button>`:''}${VIEW.leave?'<button class="btn sm ghost" id="leave" style="background:transparent;color:#fff;border-color:#8a4450">مغادرة</button>':''}</section>
+ <div class="game"><div class="mapbox ${can?'on-turn':''}">${planSVG(d,{game:1})}
+  <div class="log" aria-live="polite">${log}</div>
+  <div class="row" style="margin-top:10px"><button class="btn pri" id="ask" ${can&&p.acts?'':'disabled'}>استجوب شخصية</button>
+  ${ROLES[p.role].ab?`<button class="btn" id="ab" ${can&&p.acts&&!p.used?'':'disabled'}>${ROLES[p.role].ab}${p.used?' (استُخدمت)':''}</button>`:''}
+  <span class="small mut">النقاط الصغيرة = أشياء لم تُكتشف بعد. علامة × = مسرح الجريمة.</span></div></div>
+ <div class="card" style="padding:8px 14px"><div class="tabs" role="tablist">${tabs.map(t=>`<button role="tab" data-t="${t[0]}" class="${VIEW.tab===t[0]?'on':''}">${t[1]}</button>`).join('')}</div><div class="pane" id="pane"></div></div></div>`;
+ pane();
+ if($('#end'))$('#end').onclick=()=>VIEW.act(['x',G.round]);
+ if($('#leave'))$('#leave').onclick=VIEW.leave;
+ if($('#skip'))$('#skip').onclick=()=>VIEW.skip(w);
+ app.querySelectorAll('.rm').forEach(g=>{const go=()=>{if(!can||!p.acts)return;VIEW.act(['e',G.round,+g.dataset.li])};g.onclick=go;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
+ app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{VIEW.tab=b.dataset.t;render(draw)});
+ $('#ask').onclick=askDlg;
+ if($('#ab'))$('#ab').onclick=abilityDlg;
+}
+function pane(){
+ const p=VIEW.me,can=VIEW.can,L=G.def.locs,el=$('#pane');
+ if(VIEW.tab==='chars'){
+  const K=knowledge(p);
+  el.innerHTML=G.chars.map((c,i)=>{const k=K[i],mine=i===p.ci,pl=G.players.find(x=>x.ci===i);
+   return `<div class="it ch"><div class="av" style="background:${c.color}">${esc(c.n[0])}</div><div><b>${esc(c.n)}</b> <span class="small mut">${esc(c.r)} · ${mine?'أنت':esc(pl.name)+(pl.human?'':' (آلي)')}</span>
+   <div class="small">الحذاء: ${esc(c.shoe)}</div>
+   <div class="small">الرائحة: ${mine?esc(c.scent):k.scent.length?k.scent.map(s=>`${esc(s.v)} <span class="mut">(قالها ${esc(s.src)})</span>`).join('، '):'<span class="mut">غير معروفة</span>'}</div>
+   <div class="small">يقول إنه كان في: ${k.claim!=null?esc(L[k.claim]):'<span class="mut">لم يُسأل</span>'}</div>
+   ${k.secret&&!mine?`<div class="small mut">سرّه: ${esc(k.secret)}</div>`:''}</div></div>`}).join('');
+ }else if(VIEW.tab==='notes'){
+  el.innerHTML=`<h3>الأدلة التي وجدتها</h3>${p.clues.length?p.clues.map(id=>{const k=G.clues[id];return `<div class="it">${esc(k.text)} <span class="small mut">(${L[k.loc]})</span>${p.verified[id]!==undefined?` <span class="tag ${p.verified[id]?'good':'bad'}">${p.verified[id]?'حقيقي':'مضلل'}</span>`:''}<div>${isShared(id)?'<span class="small mut">تمت مشاركته</span>':can?`<button class="btn sm" data-sc="${id}">شارك مع المجموعة</button>`:'<span class="small mut">يمكنك مشاركته في دورك</span>'}</div></div>`}).join(''):'<p class="mut">لم تجد أدلة بعد.</p>'}
+  <h3 style="margin-top:14px">إفادات الاستجواب</h3>${p.facts.length?p.facts.map((f,i)=>`<div class="it">${esc(f.text)}<div>${f.shared?'<span class="small mut">تمت مشاركتها</span>':can?`<button class="btn sm" data-sf="${i}">شارك</button>`:''}</div></div>`).join(''):'<p class="mut">لم تستجوب أحداً بعد.</p>'}`;
+  el.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>VIEW.act(['s',G.round,+b.dataset.sc]));
+  el.querySelectorAll('[data-sf]').forEach(b=>b.onclick=()=>VIEW.act(['f',G.round,+b.dataset.sf]));
+ }else if(VIEW.tab==='feed'){
+  el.innerHTML=`<h3>الدردشة</h3><div class="row" style="margin-bottom:8px"><input id="msg" maxlength="100" placeholder="اكتب رأيك أو اتهامك…" style="flex:1 1 180px"><button class="btn" id="snd">أرسل</button></div>
+  <div class="row" style="margin-bottom:6px">${G.chars.filter((c,i)=>i!==p.ci).map(c=>`<button class="btn sm ghost" data-acc="${esc(c.n)}">أشكّ في ${esc(c.n)}</button>`).join('')}</div><div class="feed">${chatHTML()}</div>
+  <h3 style="margin-top:14px">سجل التحقيق المشترك</h3><div class="feed">${feedHTML()}</div>`;
+  const send=t=>{t=t.trim();if(!t)return;$('#msg').value='';VIEW.chat(t)};
+  $('#snd').onclick=()=>send($('#msg').value);$('#msg').onkeydown=e=>{if(e.key==='Enter')send(e.target.value)};
+  el.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>send('أشكّ في '+b.dataset.acc+'.'));
+ }else el.innerHTML=sheetHTML(p);
+}
+function modal(html,bind){
+ const o=document.createElement('div');o.className='ov';o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true">${html}<div class="row" style="margin-top:14px"><button class="btn ghost" data-x>إغلاق</button></div></div>`;
+ document.body.appendChild(o);const close=()=>o.remove();
+ o.querySelector('[data-x]').onclick=close;o.onclick=e=>{if(e.target===o)close()};
+ bind(o,close);const f=o.querySelector('button');if(f)f.focus();
+}
+const charPick=(ex,attr)=>`<div class="pick">${G.chars.map((c,i)=>ex.includes(i)?'':`<button data-${attr}="${i}"><span class="av" style="background:${c.color}">${esc(c.n[0])}</span><span><b>${esc(c.n)}</b><br><span class="small mut">${esc(c.r)}</span></span></button>`).join('')}</div>`;
+function askDlg(){
+ const p=VIEW.me;let sel=-1;
+ modal(`<h3>من تريد أن تستجوب؟</h3>${charPick([p.ci],'c')}<h3 style="margin-top:14px">سؤالك</h3><div class="row"><button class="btn" data-q="where">أين كنت وقت الحادثة؟</button><button class="btn" data-q="saw">ماذا لاحظت؟</button><button class="btn" data-q="secret">ما الذي تخفيه؟</button></div><p class="small mut">تذكّر: الجاني قد يكذب.</p>`,(o,close)=>{
+  o.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{sel=+b.dataset.c;o.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b))});
+  o.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{if(sel<0){o.querySelector('h3').textContent='اختر شخصية أولاً ↓';return}close();VIEW.act(['a',G.round,sel,b.dataset.q])});
+ });
+}
+function abilityDlg(){
+ const p=VIEW.me,L=G.def.locs;
+ if(p.role==='detective'){
+  const ids=[...new Set([...p.clues,...G.board.filter(b=>b.data&&b.data.type==='clue').map(b=>b.data.id)])].filter(id=>G.clues[id].dim!=='flavor');
+  modal(`<h3>اختر دليلاً للتحقق منه</h3>${ids.length?ids.map(id=>`<div class="it"><button class="btn sm" data-v="${id}">تحقّق</button> ${esc(G.clues[id].text)}</div>`).join(''):'<p class="mut">لا توجد أدلة معروفة بعد. استكشف أولاً.</p>'}`,(o,close)=>{
+   o.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{close();VIEW.act(['b',G.round,+b.dataset.v])});
+  });
+ }else if(p.role==='journalist'){
+  modal(`<h3>رائحة من تريد أن تعرف؟</h3>${charPick([p.ci],'j')}`,(o,close)=>{
+   o.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{close();VIEW.act(['b',G.round,+b.dataset.j])});
+  });
+ }else if(p.role==='culprit'){
+  let t=-1;
+  modal(`<h3>من تريد أن تورّط؟</h3><p class="small mut">سيُزرع دليل برائحة الشخص المختار في الغرفة التي تحددها.</p>${charPick([p.ci],'t')}<h3 style="margin-top:14px">في أي غرفة؟</h3><div class="row">${L.map((l,i)=>`<button class="btn" data-l="${i}">${esc(l)}</button>`).join('')}</div>`,(o,close)=>{
+   o.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{t=+b.dataset.t;o.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b))});
+   o.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(t<0){o.querySelector('h3').textContent='اختر شخصاً أولاً ↓';return}close();VIEW.act(['b',G.round,t,+b.dataset.l])});
+  });
+ }
+}
+function voteScreen(p,onVote){
+ SCREEN='vote';
+ app.innerHTML=`<section class="topbar"><b>التصويت النهائي</b><span class="pill">${esc(p.name)} · ${esc(G.chars[p.ci].n)}</span></section><section class="band"><div class="wrap" style="max-width:820px">
+  <h2>من المسؤول عن ${G.def.t}؟</h2><p class="mut">راجع دفترك ولوحة النقاش ثم اختر. صوتك سري.</p>${charPick([p.ci],'v')}
+  <details style="margin-top:14px"><summary>راجع سجل التحقيق</summary><div class="card feed">${feedHTML()}</div></details>
+  <div class="row" style="margin-top:16px"><button class="btn pri" id="ok" disabled>أكّد صوتي</button></div></div></section>`;
+ let sel=-1;
+ app.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{sel=+b.dataset.v;app.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x===b));$('#ok').disabled=false});
+ $('#ok').onclick=()=>{if(sel>=0)onVote(sel)};
+}
+const NEWS={};
+function saveResults(list){
+ if(NEWS[G.seed])return NEWS[G.seed];
+ const news=[],cul=G.res.cul;
+ list.forEach(p=>{
+  const key=G.seed+':'+p.name;if(DB.saved.includes(key))return;
+  DB.saved=[...DB.saved,key].slice(-60);
+  const pr=prof(p.name);pr.points+=p.score;pr.games++;if(p.win)pr.wins++;pr.cases[G.ci]=1;
+  const K=knowledge(p),knowsEmpty=[...p.clues,...G.board.filter(b=>b.data&&b.data.type==='clue').map(b=>b.data.id)].some(id=>G.clues[id].dim==='empty');
+  const got={first:1,eagle:p.role!=='culprit'&&p.vote===cul,triple:pr.wins>=3,wolf:p.role==='culprit'&&!G.res.caught,fake:p.fakeCaught,coll:G.clues.filter(c=>c.by===p.idx).length>=4,liar:p.role!=='culprit'&&knowsEmpty&&K[cul].claim!=null,all:Object.keys(pr.cases).length>=3};
+  ACH.forEach(a=>{if(got[a.id]&&!pr.ach[a.id]){pr.ach[a.id]=1;news.push(`${p.name}: ${a.t}`)}});
+ });
+ save();NEWS[G.seed]=news;return news;
+}
+function resultsScreen(o){
+ SCREEN='done';
+ const d=G.def,L=d.locs,{tally,caught,cul}=G.res,C=G.chars[cul],cp=G.players.find(p=>p.role==='culprit');
+ const news=saveResults(o.saveFor);
+ const winners=G.players.filter(p=>p.win),ranked=G.players.slice().sort((a,b)=>b.score-a.score);
+ app.innerHTML=`<section class="band hero"><div><span class="stamp" style="color:${caught?'#5fd6c6':'#ff8a7a'};border-color:currentColor">${caught?'قُبض على الجاني':'الجاني أفلت'}</span>
+  <h2 style="font-size:clamp(32px,5vw,50px);margin-top:14px">الجاني هو ${esc(C.n)}</h2>
+  <p class="lead">${esc(C.n)} (${esc(C.r)})، ويلعبه ${esc(cp.name)}، أخذ ${d.object} من ${L[0]}. رائحته ${esc(C.scent)} وحذاؤه ${esc(C.shoe)}، وادّعى أنه كان في ${L[G.empty]}، لكن ${d.logger} يثبت أن تلك الغرفة كانت فارغة.</p>
+  <p style="color:#ead9d9">الفائزون: ${winners.length?winners.map(p=>esc(p.name)).join('، '):'لا أحد'}</p></div><div class="hero-pic">${planSVG(d,{hero:1})}</div></section>
+ <section class="band"><div class="wrap cards" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">
+  <div class="card"><h3>النقاط</h3><table>${ranked.map(p=>`<tr><td><b>${esc(p.name)}</b> <span class="small mut">${esc(G.chars[p.ci].n)} · ${ROLES[p.role].t}</span>${p.win?' <span class="tag good">فائز</span>':''}</td><td class="n">${p.score}</td></tr>`).join('')}</table></div>
+  <div class="card"><h3>الأصوات</h3><table>${G.chars.map((c,i)=>`<tr><td>${esc(c.n)}${c.culprit?' <span class="tag bad">الجاني</span>':''}</td><td class="small mut">${G.players.filter(p=>p.vote===i).map(p=>esc(p.name)).join('، ')||'—'}</td><td class="n">${tally[i]}</td></tr>`).join('')}</table></div>
+  <div class="card"><h3>كل الأدلة</h3>${G.clues.filter(k=>k.dim!=='flavor').map(k=>`<div class="it small"><span class="tag ${k.fake?'bad':'good'}">${k.fake?'مضلل':'حقيقي'}</span> ${esc(k.text)} <span class="mut">(${L[k.loc]}${k.found?'':' · لم يُكتشف'})</span></div>`).join('')}</div>
+  <div class="card"><h3>إنجازات جديدة</h3>${news.length?news.map(t=>`<div class="it">✓ ${esc(t)}</div>`).join(''):'<p class="mut">لا إنجازات جديدة هذه المرة.</p>'}<h3 style="margin-top:12px">الأسرار</h3>${G.chars.filter(c=>!c.culprit).map(c=>`<div class="it small"><b>${esc(c.n)}:</b> ${esc(c.secret)}</div>`).join('')}</div>
+ </div><div class="row wrap" style="margin-top:18px">${o.again?'<button class="btn pri" id="again">قضية جديدة بنفس اللاعبين</button>':`<span class="mut">${esc(o.waitText||'')}</span>`}<button class="btn" id="home">الرئيسية</button></div></section>`;
+ if(o.again)$('#again').onclick=o.again;$('#home').onclick=o.home||home;
+}
+
+/* ================= الصفحة الرئيسية ================= */
+function home(){
+ leaveOnline();SCREEN='home';
+ const n=DB.me;const p=n?prof(n):null;
+ app.innerHTML=`<section class="band hero"><div>
+  <h1>فكّر</h1>
+  <p class="lead">لعبة تحقيق وغموض جماعية. ادخل قضية جديدة، تقمّص شخصيتك بأسرارها، اجمع الأدلة واستجوب الآخرين، ثم صوّت على الجاني قبل أن يفلت.</p>
+  <label class="fld"><span>اسمك في اللعبة</span><input id="nm" maxlength="16" value="${esc(n)}" placeholder="مثلاً: المحقق سالم"></label>
+  <div class="row"><button class="btn pri" data-go="online">العب أونلاين مع أصدقائك</button><button class="btn" data-go="local">على جهاز واحد</button><button class="btn" data-go="quick">قضية سريعة فردية</button></div>
+  <p id="err" class="small" style="color:#ffb4a8;min-height:1.4em"></p>
+ </div><div class="hero-pic">${planSVG(CASES[0],{hero:1})}</div></section>
+ <section class="band"><div class="wrap">
+  <h2>كيف تلعب</h2>
+  <ol class="steps"><li>ادخل غرفة انتظار عامة أو أنشئ غرفة خاصة برمز.</li><li>تبدأ قضية غامضة جديدة في كل مرة، بجانٍ مختلف.</li><li>تحصل على شخصية ودور ومعلومات سرية لا يراها غيرك.</li><li>انقر غرف المخطط لتستكشفها وتجمع الأدلة.</li><li>استجوب الشخصيات وشارك ما تجده في لوحة النقاش.</li><li>احذر: بعض الأدلة مزروعة لتضليلك، وبعض الإجابات كاذبة.</li><li>بعد 3 جولات يصوّت الجميع على المسؤول.</li><li>تُكشف الحقيقة وتُوزَّع النقاط والإنجازات.</li></ol>
+ </div></section>
+ <section class="band" style="padding-top:0"><div class="wrap">
+  <h2>${p?`ملف ${esc(n)}`:'ملفك'}</h2>
+  ${p?`<div class="cards" style="margin-bottom:18px"><div class="card"><div class="stat">${p.points}</div><div class="mut">نقطة</div></div><div class="card"><div class="stat">${p.games}</div><div class="mut">قضية لُعبت</div></div><div class="card"><div class="stat">${p.wins}</div><div class="mut">فوز</div></div></div>`:'<p class="mut">اكتب اسمك وابدأ قضيتك الأولى لتُحفظ نقاطك وإنجازاتك على هذا الجهاز.</p>'}
+  <div class="cards">${ACH.map(a=>`<div class="card ach ${p&&p.ach[a.id]?'on':''}"><div class="medal">${p&&p.ach[a.id]?'✓':'؟'}</div><div><b>${a.t}</b><div class="small mut">${a.d}</div></div></div>`).join('')}</div>
+ </div></section>`;
+ app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{
+  const v=$('#nm').value.trim().slice(0,16);if(!v){$('#err').textContent='اكتب اسمك أولاً.';$('#nm').focus();return}
+  DB.me=v;prof(v);save();
+  const g=b.dataset.go;
+  if(g==='online')onlineHome();
+  else if(g==='local')localLobby({humans:[v],size:5,caseIdx:-1});
+  else localStart([v],5,-1);
+ });
+}
+
+/* ================= اللعب على جهاز واحد ================= */
+let LC=null;
+function localLobby(L){
+ SCREEN='llobby';
+ app.innerHTML=`<section class="topbar"><b>اللعب على جهاز واحد</b><button class="btn sm" id="back">رجوع</button></section>
+ <section class="band"><div class="wrap" style="max-width:860px">
+  <h2>غرفة الانتظار</h2><p class="mut">أضف أصدقاءك الموجودين معك ليلعبوا بالتناوب على هذا الجهاز، والمقاعد الباقية يملؤها لاعبون آليون.</p>
+  <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${Array.from({length:L.size},(_,i)=>{const h=L.humans[i];return h?`<div class="seat"><div class="av" style="background:${COLORS[i%6]}">${esc(h[0])}</div><div><b>${esc(h)}</b><div class="small mut">${i===0?'المضيف':'لاعب على هذا الجهاز'}</div></div>${i>0?`<button class="btn sm ghost" data-rm="${i}" aria-label="إزالة">×</button>`:''}</div>`:'<div class="seat mut">لاعب آلي</div>'}).join('')}</div>
+  <div class="card" style="margin-top:16px"><div class="row"><input id="fr" maxlength="16" placeholder="اسم صديق على هذا الجهاز" style="flex:1 1 200px"><button class="btn" id="add">أضف</button></div>
+  <div class="row" style="margin-top:10px">${sizeCaseSel(L.size,L.caseIdx)}</div></div>
+  <div class="row" style="margin-top:18px"><button class="btn pri" id="go">ابدأ القضية</button></div></div></section>`;
+ $('#back').onclick=home;
+ app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{L.humans.splice(+b.dataset.rm,1);localLobby(L)});
+ const add=()=>{const v=$('#fr').value.trim().slice(0,16);if(!v||L.humans.includes(v)||L.humans.length>=L.size)return;L.humans.push(v);localLobby(L);$('#fr').focus()};
+ $('#add').onclick=add;$('#fr').onkeydown=e=>{if(e.key==='Enter')add()};
+ $('#sz').onchange=e=>{L.size=+e.target.value;L.humans=L.humans.slice(0,L.size);localLobby(L)};
+ $('#cs').onchange=e=>{L.caseIdx=+e.target.value};
+ $('#go').onclick=()=>localStart(L.humans,L.size,L.caseIdx);
+}
+const sizeCaseSel=(size,cs)=>`<label class="small mut">عدد اللاعبين <select id="sz">${[4,5,6].map(v=>`<option ${v===size?'selected':''}>${v}</option>`).join('')}</select></label>
+ <label class="small mut">القضية <select id="cs"><option value="-1">عشوائية</option>${CASES.map((c,i)=>`<option value="${i}" ${i===cs?'selected':''}>${c.t}</option>`).join('')}</select></label>`;
+function localStart(hs,size,cs){
+ LC={cfg:{seed:newSeed(),cs:pickCase(cs),size,seats:hs.map((n,i)=>({name:n,pid:'h'+i}))},logs:{},chat:[],step:'roles',ri:0,lastWait:'',lastRound:1};
+ hs.forEach((n,i)=>LC.logs['h'+i]=[]);
+ VIEW=null;localTick();
+}
+function localTick(){
+ G=sim(LC.cfg,LC.logs,new Set());
+ const hs=humans();
+ if(LC.step==='roles'){
+  if(LC.ri<hs.length){const p=hs[LC.ri];return passTo(p,()=>sheetScreen(p,()=>{LC.ri++;localTick()}),'توزيع الشخصيات السرية')}
+  LC.step='intro';return introScreen(()=>{LC.step='play';localTick()});
+ }
+ if(G.phase==='play'){
+  const p=G.waiting;
+  if(G.round>LC.lastRound){LC.lastRound=G.round;LC.lastWait='';return roundBreak(localTick)}
+  const tab=VIEW&&VIEW.me&&VIEW.me.pid===p.pid?VIEW.tab:'chars';
+  VIEW={me:p,can:true,tab,act:a=>{LC.logs[p.pid].push(a);localTick()},chat:m=>{LC.chat.push({who:p.name,m});localTick()},chatList:()=>LC.chat,leave:home};
+  if(LC.lastWait!==p.pid){LC.lastWait=p.pid;return passTo(p,()=>render(draw),`الجولة ${G.round} من ${G.max}`)}
+  return render(draw);
+ }
+ if(G.phase==='vote'){const p=hs.find(h=>h.vote<0);LC.lastWait='';return passTo(p,()=>voteScreen(p,ci=>{LC.logs[p.pid].push(['v',0,ci]);localTick()}),'وقت التصويت')}
+ resultsScreen({saveFor:hs,again:()=>localStart(hs.map(h=>h.name),LC.cfg.size,-1)});
+}
+function roundBreak(cb){
+ SCREEN='break';
+ app.innerHTML=`<section class="topbar"><b>${G.def.t}</b><span class="pill">نهاية الجولة ${G.round-1}</span></section><section class="band"><div class="wrap" style="max-width:760px"><h2>وقت النقاش</h2><p class="mut">ناقشوا ما وجدتموه بصوت عالٍ. هذه آخر ما في سجل التحقيق:</p><div class="card feed">${feedHTML(8)}</div><div class="row" style="margin-top:16px"><button class="btn pri" id="ok">ابدأ الجولة ${G.round}</button></div></div></section>`;
+ $('#ok').onclick=cb;
+}
+
+/* ================= اللعب أونلاين =================
+   كل لاعب ينشر حالته (إجراءاته) عبر المحور، والمضيف ينشر إعداد القضية. كل جهاز يعيد تشغيل الإجراءات بالترتيب فيرى الحالة نفسها. */
+let roomP=null,ROOM=null,ON=null,lobbyUn=null,tick=0;
+/* شبكة نجمية عبر PeerJS: أول من يحجز معرّف الغرفة يصبح «المحور» ويوزّع حالة الجميع.
+   إن غاب المحور يحاول الباقون حجز المعرّف ليكمل أحدهم الدور. */
+const PFX='fakker-v1-';
+function hub(name){
+ const subs=new Set();let me={},list=[],peer=null,conns=new Map(),hubConn=null,isHub=false,dead=false,myId='';
+ const emit=()=>subs.forEach(f=>{try{f()}catch(e){}});
+ const broadcast=()=>{list=[{id:myId,p:me},...[...conns.entries()].map(([c,p])=>({id:c.peer,p}))];emit();conns.forEach((p,c)=>{try{if(c.open)c.send({t:'l',l:list})}catch(e){}})};
+ const retry=()=>{if(dead)return;try{peer&&peer.destroy()}catch(e){}hubConn=null;isHub=false;conns=new Map();list=[];emit();setTimeout(start,300+Math.random()*1500)};
+ function start(){
+  if(dead)return;
+  peer=new Peer(PFX+name);
+  peer.on('open',id=>{isHub=true;myId=id;broadcast()});
+  peer.on('connection',c=>{
+   c.on('data',d=>{if(d&&d.t==='p'&&d.p&&typeof d.p==='object'){conns.set(c,d.p);broadcast()}});
+   const drop=()=>{if(conns.delete(c))broadcast()};c.on('close',drop);c.on('error',drop);
+  });
+  peer.on('error',e=>{if(e.type==='unavailable-id'){try{peer.destroy()}catch(x){}asClient()}else if(!isHub&&e.type!=='peer-unavailable')retry()});
+  peer.on('disconnected',()=>{if(!dead)try{peer.reconnect()}catch(e){}});
+ }
+ function asClient(){
+  if(dead)return;
+  peer=new Peer();
+  peer.on('open',id=>{myId=id;hubConn=peer.connect(PFX+name,{reliable:true,serialization:'json'});
+   hubConn.on('open',()=>hubConn.send({t:'p',p:me}));
+   hubConn.on('data',d=>{if(d&&d.t==='l'&&Array.isArray(d.l)){list=d.l;emit()}});
+   hubConn.on('close',retry);hubConn.on('error',retry)});
+  peer.on('error',e=>{if(e.type==='peer-unavailable'||e.type==='network'||e.type==='server-error')retry()});
+ }
+ start();
+ return{
+  presence(patch){for(const k in patch){if(patch[k]===null)delete me[k];else me[k]=patch[k]}me={...me};if(isHub)broadcast();else if(hubConn&&hubConn.open){try{hubConn.send({t:'p',p:me})}catch(e){}}else emit();return Promise.resolve()},
+  peers(){const l=list.length?list:[{id:myId,p:me}];return l.map(x=>({peer:x.id,isMe:x.id===myId,sameTab:x.id===myId,presence:x.id===myId?me:(x.p&&typeof x.p==='object'?x.p:{})}))},
+  onPeers(fn){subs.add(fn);setTimeout(fn,0);return()=>subs.delete(fn)},
+  leave(){dead=true;try{peer&&peer.destroy()}catch(e){}subs.clear();return Promise.resolve()},
+  join(n){return Promise.resolve(hub('r'+n))}
+ };
+}
+function getRoom(){
+ if(!roomP)roomP=new Promise(res=>{const t0=Date.now();const w=()=>{if(window.Peer)return res(hub('lobby'));if(Date.now()-t0>10000)return res(null);setTimeout(w,200)};w()});
+ return roomP;
+}
+const fmtCode=c=>String(c).replace(/\D/g,'').slice(0,4);
+async function onlineHome(){
+ leaveOnline();SCREEN='ohome';
+ app.innerHTML=`<section class="topbar"><b>اللعب أونلاين</b><button class="btn sm" id="back">رجوع</button></section><section class="band"><div class="wrap"><p id="st">جارٍ الاتصال بالغرف…</p></div></section>`;
+ $('#back').onclick=home;
+ const slow=setTimeout(()=>{if(SCREEN==='ohome'&&$('#st'))$('#st').textContent='الاتصال يأخذ وقتاً أطول من المعتاد… انتظر قليلاً.'},6000);
+ const R=await getRoom();clearTimeout(slow);
+ if(SCREEN!=='ohome')return;
+ if(!R){
+  app.querySelector('.band .wrap').innerHTML=`<h2>تعذّر تحميل خدمة الاتصال</h2><p>تأكد من اتصالك بالإنترنت ثم أعد تحميل الصفحة. بعض الشبكات تحجب الاتصال المباشر بين الأجهزة.</p><p class="mut">ما زال بإمكانك اللعب على جهاز واحد أو القضية الفردية.</p><button class="btn pri" id="h2">الرئيسية</button>`;
+  $('#h2').onclick=home;return;
+ }
+ ROOM=R;
+ const box=app.querySelector('.band .wrap');
+ box.innerHTML=`<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))">
+  <div class="card"><h3>أنشئ غرفة</h3>
+   <label class="fld" style="margin:8px 0"><span>اسم الغرفة</span><input id="rn" maxlength="24" value="${esc('غرفة '+DB.me)}"></label>
+   <div class="row"><label class="small mut">النوع <select id="pub"><option value="1">عامة: تظهر للجميع</option><option value="0">خاصة: بالرمز فقط</option></select></label>${sizeCaseSel(5,-1)}</div>
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="mk">أنشئ الغرفة</button></div></div>
+  <div class="card"><h3>انضم برمز</h3><p class="small mut">اطلب الرمز من صديقك صاحب الغرفة.</p>
+   <div class="row"><input id="jc" inputmode="numeric" maxlength="4" placeholder="مثلاً 4821" style="flex:1 1 140px;direction:ltr;text-align:center"><button class="btn pri" id="jn">انضم</button></div><p id="jerr" class="small" style="color:var(--bad)"></p></div>
+ </div>
+ <h2 style="margin-top:24px">الغرف العامة الآن</h2><div id="pubs" class="cards"></div>
+ <p class="small mut" style="margin-top:14px">تظهر هنا غرف من يفتح اللعبة الآن. لكي يدخل أصدقاؤك، أرسل لهم رابط الموقع ورمز غرفتك.</p>`;
+ const list=()=>{
+  if(SCREEN!=='ohome')return;
+  const ads=R.peers().filter(pe=>!pe.isMe&&pe.presence&&pe.presence.adv&&typeof pe.presence.adv==='object').map(pe=>pe.presence.adv).filter(a=>fmtCode(a.code).length===4);
+  $('#pubs').innerHTML=ads.length?ads.map(a=>`<div class="card"><div class="roomrow"><h3 style="margin:0">${esc(String(a.name||'غرفة').slice(0,24))}</h3><span class="tag">${Math.min(+a.n||1,6)}/${Math.min(+a.size||5,6)}</span></div><p class="small mut">${a.ph==='play'?'القضية بدأت':'في الانتظار'} · الرمز ${esc(fmtCode(a.code))}</p><button class="btn pri sm" data-j="${esc(fmtCode(a.code))}" ${a.ph==='play'?'disabled':''}>انضم</button></div>`).join(''):'<p class="mut">لا توجد غرف عامة مفتوحة الآن. أنشئ واحدة وادعُ أصدقاءك.</p>';
+  $('#pubs').querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>enterRoom(b.dataset.j,null));
+ };
+ lobbyUn=R.onPeers(list,()=>{});list();
+ $('#mk').onclick=()=>enterRoom(String(1000+Math.floor(Math.random()*9000)),{name:$('#rn').value.trim().slice(0,24)||'غرفة',pub:$('#pub').value==='1',size:+$('#sz').value,cs:+$('#cs').value});
+ const jn=()=>{const c=fmtCode($('#jc').value);if(c.length!==4){$('#jerr').textContent='الرمز أربعة أرقام.';return}enterRoom(c,null)};
+ $('#jn').onclick=jn;$('#jc').onkeydown=e=>{if(e.key==='Enter')jn()};
+}
+function leaveOnline(){
+ if(lobbyUn){lobbyUn();lobbyUn=null}
+ clearInterval(tick);
+ if(ON){try{ON.un&&ON.un();ON.NR.leave()}catch(e){}if(ON.isHost&&ROOM)ROOM.presence({adv:null}).catch(()=>{});ON=null}
+}
+const storeKey=c=>'fakker.room.'+c;
+function persist(){try{localStorage.setItem(storeKey(ON.code),JSON.stringify({seed:ON.cfg?ON.cfg.seed:0,log:ON.log,k:ON.k,seen:ON.sheetSeen}))}catch(e){}}
+async function enterRoom(code,meta){
+ if(lobbyUn){lobbyUn();lobbyUn=null}
+ SCREEN='joining';
+ app.innerHTML=`<section class="topbar"><b>الغرفة ${esc(code)}</b></section><section class="band"><p>جارٍ الدخول إلى الغرفة…</p></section>`;
+ let NR;
+ try{NR=await ROOM.join('fakker-'+code)}catch(e){app.querySelector('.band').innerHTML=`<p>تعذّر دخول الغرفة الآن. حاول مرة أخرى.</p><button class="btn" id="b">رجوع</button>`;$('#b').onclick=onlineHome;return}
+ ON={NR,code,isHost:!!meta,meta,log:[],k:[],chat:[],cache:{},cfg:null,order:[PID],seats:[{pid:PID,name:DB.me}],sheetSeen:false,present:new Set([PID]),hostInfo:null,since:Date.now(),wait:{key:'',at:0}};
+ try{const s=JSON.parse(localStorage.getItem(storeKey(code)));if(s){ON.restore=s}}catch(e){}
+ pushPresence();
+ ON.un=NR.onPeers(()=>onlineUpdate(),()=>{});
+ tick=setInterval(()=>{if(ON&&(SCREEN==='game'||SCREEN==='owait'||SCREEN==='ovote'))onlineRender()},10000);
+ onlineUpdate();
+}
+function pushPresence(){
+ if(!ON)return;
+ const pr={pid:PID,name:DB.me,sd:ON.cfg?ON.cfg.seed:0,log:ON.log,k:ON.k,chat:ON.chat};
+ if(ON.isHost)pr.host={code:ON.code,name:ON.meta.name,size:ON.meta.size,ph:ON.cfg?'play':'lobby',seats:ON.cfg?null:ON.seats,cfg:ON.cfg};
+ ON.NR.presence(pr).catch(()=>{});
+ if(ON.isHost&&ON.meta.pub&&ROOM)ROOM.presence({adv:{code:ON.code,name:ON.meta.name,n:(ON.cfg?ON.cfg.seats:ON.seats).length,size:ON.meta.size,ph:ON.cfg?'play':'lobby'}}).catch(()=>{});
+}
+function validCfg(c){
+ return c&&Number.isInteger(c.seed)&&Number.isInteger(c.size)&&c.size>=4&&c.size<=6&&Number.isInteger(c.cs)&&c.cs>=0&&c.cs<3&&Array.isArray(c.seats)&&c.seats.length>=1&&c.seats.length<=c.size&&c.seats.every(s=>s&&typeof s.pid==='string'&&typeof s.name==='string');
+}
+function setCfg(c){
+ c={seed:c.seed,cs:c.cs,size:c.size,seats:c.seats.map(s=>({pid:s.pid.slice(0,16),name:s.name.slice(0,16)||'لاعب'}))};
+ ON.cfg=c;
+ const r=ON.restore;
+ if(r&&r.seed===c.seed){ON.log=Array.isArray(r.log)?r.log:[];ON.k=Array.isArray(r.k)?r.k:[];ON.sheetSeen=!!r.seen}
+ else{ON.log=[];ON.k=[];ON.sheetSeen=false}
+ ON.restore=null;persist();pushPresence();
+}
+function onlineUpdate(){
+ if(!ON)return;
+ const peers=ON.NR.peers();
+ const present=new Set([PID]);
+ peers.forEach(pe=>{
+  const pr=pe.presence;if(!pr||typeof pr.pid!=='string'||pe.sameTab)return;
+  const pid=pr.pid.slice(0,16);present.add(pid);
+  ON.cache[pid]={name:String(pr.name||'لاعب').slice(0,16),sd:pr.sd,log:Array.isArray(pr.log)?pr.log.slice(0,200):[],k:Array.isArray(pr.k)?pr.k.slice(0,40):[],chat:Array.isArray(pr.chat)?pr.chat.slice(-6):[]};
+  if(!ON.order.includes(pid))ON.order.push(pid);
+  if(!ON.isHost&&pr.host&&typeof pr.host==='object'&&String(pr.host.code)===ON.code){
+   ON.hostInfo=pr.host;ON.hostPid=pid;
+   if(validCfg(pr.host.cfg)&&(!ON.cfg||ON.cfg.seed!==pr.host.cfg.seed))setCfg(pr.host.cfg);
+  }
+ });
+ ON.present=present;
+ if(ON.isHost&&!ON.cfg){
+  const seats=ON.order.filter(x=>present.has(x)).slice(0,6).map(x=>({pid:x,name:x===PID?DB.me:ON.cache[x].name}));
+  if(JSON.stringify(seats)!==JSON.stringify(ON.seats)){ON.seats=seats;pushPresence()}
+ }
+ onlineRender();
+}
+function onlineRender(){
+ if(!ON)return;
+ if(!ON.cfg)return render(waitingOnline);
+ const logs={},skips=new Set(ON.k.map(String));
+ for(const pid in ON.cache){const c=ON.cache[pid];if(c.sd===ON.cfg.seed){logs[pid]=c.log;c.k.forEach(x=>skips.add(String(x)))}}
+ logs[PID]=ON.log;
+ G=sim(ON.cfg,logs,skips);
+ const me=G.players.find(p=>p.pid===PID);
+ if(!me)return render(spectate);
+ const wk=G.phase+':'+(G.waiting?G.waiting.pid+':'+G.round:'');
+ if(ON.wait.key!==wk)ON.wait={key:wk,at:Date.now()};
+ VIEW={online:true,me,can:G.phase==='play'&&G.waiting===me,tab:VIEW&&VIEW.online?VIEW.tab:'chars',
+  act:a=>{if(!ON)return;ON.log.push(a);persist();pushPresence();onlineRender()},
+  chat:m=>{ON.chat=[...ON.chat,{t:Date.now(),m:m.slice(0,100)}].slice(-6);pushPresence();onlineRender()},
+  chatList:allChat,leave:onlineHome,
+  canSkip:w=>{const gone=!ON.present.has(w.pid),idle=Date.now()-ON.wait.at>120000;return gone?`${w.name} غير متصل — العب دوره آلياً`:idle?`${w.name} لا يتحرك — العب دوره آلياً`:''},
+  skip:w=>{ON.k.push(w.pid+':'+(G.phase==='vote'?'v':G.round));persist();pushPresence();onlineRender()}};
+ if(!ON.sheetSeen)return sheetScreen(me,()=>{ON.sheetSeen=true;persist();onlineRender()},true);
+ if(G.phase==='play')return render(draw);
+ if(G.phase==='vote'){
+  if(me.vote<0){if(SCREEN!=='ovote'){voteScreen(me,ci=>VIEW.act(['v',0,ci]));SCREEN='ovote'}return}
+  return render(waitVotes);
+ }
+ resultsScreen({saveFor:[me],home:onlineHome,again:ON.isHost?hostStart:null,waitText:'بانتظار المضيف ليبدأ قضية جديدة…'});
+}
+function allChat(){
+ const out=ON.chat.map(c=>({t:c.t,who:DB.me,m:c.m}));
+ for(const pid in ON.cache){const c=ON.cache[pid];c.chat.forEach(x=>{if(x&&typeof x.m==='string')out.push({t:+x.t||0,who:c.name,m:x.m.slice(0,100)})})}
+ return out.sort((a,b)=>a.t-b.t).filter(x=>x.t>=ON.since-3600000);
+}
+function hostStart(){
+ const seats=ON.order.filter(x=>ON.present.has(x)).slice(0,6).map(x=>({pid:x,name:x===PID?DB.me:ON.cache[x].name}));
+ setCfg({seed:newSeed(),cs:pickCase(ON.meta.cs),size:Math.max(ON.meta.size,seats.length,4),seats});
+ ON.meta.cs=-1;onlineRender();
+}
+function waitingOnline(){
+ SCREEN='owait';
+ const host=ON.isHost,seats=host?ON.seats:(ON.hostInfo&&Array.isArray(ON.hostInfo.seats)?ON.hostInfo.seats:[]);
+ const size=host?ON.meta.size:Math.min(+(ON.hostInfo&&ON.hostInfo.size)||5,6);
+ const noHost=!host&&!ON.hostInfo;
+ app.innerHTML=`<section class="topbar"><b>${esc(host?ON.meta.name:ON.hostInfo?String(ON.hostInfo.name||'غرفة').slice(0,24):'الغرفة '+ON.code)}</b><span class="pill live">أونلاين</span><button class="btn sm" id="back">مغادرة</button></section>
+ <section class="band"><div class="wrap" style="max-width:860px">
+  <p class="mut" style="margin:0">رمز الغرفة</p><div class="row"><span class="code">${esc(ON.code)}</span><button class="btn sm" id="cp">نسخ الرمز</button></div>
+  <p>${host?'أعطِ الرمز لأصدقائك: يفتحون اللعبة من الرابط نفسه، يضغطون «العب أونلاين» ثم «انضم برمز».':'انضممت إلى الغرفة. بانتظار أن يبدأ المضيف القضية…'}</p>
+  ${noHost&&Date.now()-ON.since>5000?'<p class="tag bad">لم نجد مضيفاً لهذا الرمز بعد. تأكد من الرمز، أو انتظر حتى يفتح صاحب الغرفة اللعبة.</p>':''}
+  <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-top:14px">${Array.from({length:Math.max(size,seats.length)},(_,i)=>{const s=seats[i];return s?`<div class="seat"><div class="av" style="background:${COLORS[i%6]}">${esc(String(s.name||'؟')[0])}</div><div><b>${esc(String(s.name).slice(0,16))}</b><div class="small mut">${i===0?'المضيف':'متصل'}${s.pid===PID?' · أنت':''}</div></div></div>`:'<div class="seat mut">مقعد فارغ · سيملؤه لاعب آلي</div>'}).join('')}</div>
+  ${host?`<div class="row" style="margin-top:18px"><button class="btn pri" id="go">ابدأ القضية (${seats.length} ${seats.length===1?'لاعب':'لاعبين'} + ${Math.max(size,4)-seats.length>0?Math.max(size,4)-seats.length:0} آلي)</button></div>`:''}
+ </div></section>`;
+ $('#back').onclick=onlineHome;
+ $('#cp').onclick=()=>{try{navigator.clipboard.writeText(ON.code).then(()=>{$('#cp').textContent='نُسخ ✓'},()=>{})}catch(e){}};
+ if(host)$('#go').onclick=hostStart;
+}
+function waitVotes(){
+ SCREEN='ovote2';
+ const wait=G.players.filter(p=>p.vote<0);
+ app.innerHTML=`<section class="topbar"><b>التصويت النهائي</b><span class="pill live">أونلاين</span></section><section class="band"><div class="wrap" style="max-width:760px"><h2>تم تسجيل صوتك</h2><p>بانتظار: ${wait.map(p=>esc(p.name)).join('، ')}</p>
+ ${wait.map(p=>{const s=VIEW.canSkip(p);return s?`<button class="btn sm" data-sk="${esc(p.pid)}">${esc(s.replace('العب دوره آلياً','صوّت عنه آلياً'))}</button>`:''}).join(' ')}
+ <h3 style="margin-top:18px">الدردشة</h3><div class="card feed">${chatHTML()}</div></div></section>`;
+ app.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>VIEW.skip(G.players.find(p=>p.pid===b.dataset.sk)));
+}
+function spectate(){
+ SCREEN='spec';
+ app.innerHTML=`<section class="topbar"><b>${G.def.t}</b><span class="pill">مشاهدة</span><button class="btn sm" id="back">مغادرة</button></section><section class="band"><div class="wrap" style="max-width:760px"><h2>القضية بدأت قبل وصولك</h2><p class="mut">يمكنك متابعة سجل التحقيق، وستنضم تلقائياً إن بدأ المضيف قضية جديدة.</p><div class="card feed">${feedHTML()}</div></div></section>`;
+ $('#back').onclick=onlineHome;
+}
+home();
+}
+</script>
+</body>
+</html>
